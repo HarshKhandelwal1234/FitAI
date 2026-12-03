@@ -24,14 +24,31 @@ dotenv.config({ path: fileURLToPath(new URL("../.env", import.meta.url)) });
 
 const app = express();
 const port = Number(process.env.PORT) || 5000;
-const allowedOrigins = (process.env.CLIENT_ORIGIN || "http://localhost:5173")
-  .split(",")
-  .map((origin) => origin.trim());
+const allowedOrigins = [
+  ...(process.env.CLIENT_ORIGIN || "").split(",").map((origin) => origin.trim()).filter(Boolean),
+  ...(!process.env.VERCEL ? ["http://localhost:5173"] : []),
+  ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
+  ...(process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? [`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`]
+    : []),
+];
 const loginAttempts = new Map();
 const registrationAttempts = new Map();
+let databaseConnection;
+
+if (process.env.VERCEL) app.set("trust proxy", 1);
 
 app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(express.json({ limit: "12mb" }));
+
+app.use("/api", async (_request, _response, next) => {
+  try {
+    await connectToDatabase();
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 
 app.get("/api/health", (_request, response) => {
   response.json({
@@ -438,6 +455,30 @@ function requireDatabase() {
   }
 }
 
+async function connectToDatabase() {
+  if (mongoose.connection.readyState === 1) return;
+  if (!process.env.MONGODB_URI) {
+    throw requestError(503, "Database is unavailable. Configure MONGODB_URI and restart the API.");
+  }
+  if (!databaseConnection) {
+    databaseConnection = mongoose.connect(process.env.MONGODB_URI, {
+      maxPoolSize: 10,
+      serverSelectionTimeoutMS: 10000,
+    })
+      .then(bootstrapAdmin)
+      .catch((error) => {
+        databaseConnection = null;
+        throw error;
+      });
+  }
+  try {
+    await databaseConnection;
+  } catch (error) {
+    console.error("MongoDB connection failed:", error.message);
+    throw requestError(503, "Database is unavailable. Check MONGODB_URI and try again.");
+  }
+}
+
 function requestError(status, message) {
   const error = new Error(message);
   error.status = status;
@@ -653,12 +694,14 @@ async function bootstrapAdmin() {
   console.log("Bootstrap administrator account created.");
 }
 
-if (process.env.MONGODB_URI) {
-  mongoose.connect(process.env.MONGODB_URI)
-    .then(bootstrapAdmin)
-    .catch((error) => console.error("MongoDB connection failed:", error.message));
+if (process.env.MONGODB_URI && !process.env.VERCEL) {
+  connectToDatabase().catch((error) => console.error("MongoDB connection failed:", error.message));
 }
 
-app.listen(port, () => {
-  console.log(`FitAI API listening on http://localhost:${port}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(port, () => {
+    console.log(`FitAI API listening on http://localhost:${port}`);
+  });
+}
+
+export default app;

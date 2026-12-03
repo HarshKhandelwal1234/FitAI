@@ -2,5 +2,7 @@ node_modules/
 dist/
 .env
 server/.env
+.env*.local
+.vercel
 .DS_Store
 npm-debug.log*

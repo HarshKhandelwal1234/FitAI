@@ -12,6 +12,49 @@ FitAI generates personalized workout and food plans, estimates nutrition from me
    - `GEMINI_API_KEY` for plan and photo analysis. Admins can replace the key later in the admin panel.
 2. Run `npm run dev` from the project root and open http://localhost:5173.
 
+## Deploy to Vercel
+
+The repository includes Vercel configuration for the Vite frontend and Express API. The frontend is built from `client/` and served from `client/dist`; API requests are routed to a serverless Express function. MongoDB must be reachable from Vercel because serverless instances connect on demand. Meal photos are resized in the browser before upload to fit the request-size limit for Vercel Functions.
+
+### 1. Prepare MongoDB
+
+Create a MongoDB Atlas database and a database user with access to the FitAI database. In Atlas Network Access, allow Vercel to connect. If your plan does not provide static outbound IPs, this commonly means allowing `0.0.0.0/0`; use a strong, unique database password and restrict the database user's permissions. Atlas provides a replica-set connection string, which this app needs for admin account deletion transactions.
+
+### 2. Import the repository
+
+Push this project to GitHub, then in Vercel choose **Add New → Project** and import the repository. Keep the **Root Directory** at the repository root (the folder containing this README and `vercel.json`). The checked-in `vercel.json` sets the build command, static output directory, API routing, and SPA fallback. Do not set Vercel's root directory to `client/` or it will not include the API function.
+
+### 3. Add environment variables
+
+In the Vercel project, open **Settings → Environment Variables** and add these for **Production** (and Preview if you use preview deployments):
+
+| Name | Value |
+| --- | --- |
+| `MONGODB_URI` | MongoDB Atlas connection string, including the database name |
+| `AUTH_SECRET` | A new, private random value of at least 32 characters |
+| `SECRET_ENCRYPTION_KEY` | A separate 64-character hexadecimal key (32 random bytes) |
+| `ADMIN_EMAIL` | Email address for the initial administrator |
+| `ADMIN_PASSWORD` | Unique administrator password of at least 12 characters |
+| `GEMINI_API_KEY` | Gemini API key for plan generation and meal-photo analysis |
+| `GEMINI_MODEL` | Optional; defaults to `gemini-3.5-flash-lite` |
+
+Generate the two secrets locally, separately, with Node.js:
+
+```powershell
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Use the first value for `AUTH_SECRET` and the second for `SECRET_ENCRYPTION_KEY`. Save the encryption key securely: replacing it later makes any Gemini key saved in the admin panel unreadable. Never use a `VITE_` prefix for server secrets, and never commit these values or your `.env` file.
+
+`CLIENT_ORIGIN` is optional: the API automatically allows the Vercel deployment origin, and the deployed frontend calls its same-origin API. `PORT` is managed by Vercel.
+
+### 4. Deploy and verify
+
+Select **Deploy** in Vercel. When deployment completes, open the assigned `*.vercel.app` URL. Check `https://YOUR-DOMAIN/api/health`; it should return `{"status":"ok","database":"connected"}`. The first API request connects to MongoDB and creates the bootstrap administrator if the configured email does not already exist. Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`, then create a regular user account and test plan generation.
+
+For command-line deployment instead, install the Vercel CLI, run `vercel` from the repository root, configure the same environment variables when prompted or in the Vercel dashboard, then run `vercel --prod`.
+
 Users can sign up from the sign-in page; public sign-ups receive standard member access and require a password of at least 12 characters. On first startup with MongoDB connected, the bootstrap administrator is created from `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `server/.env`. The starter workspace uses `admin@fitai.local`; its generated password is kept only in that local environment file. The administrator can create accounts, assign roles, update passwords, review and manage users' plans and meal records, and replace the Gemini API key. Deleting a user also deletes their plans and meal records in one database transaction. Passwords are stored as salted scrypt hashes; admin-managed Gemini keys are encrypted in MongoDB using `SECRET_ENCRYPTION_KEY` and are never returned by the API.
 
 Workout plans show a full Monday-to-Sunday schedule with a daily meal plan. Selecting a day opens movement reference photos, accessible exercise instructions, form cues, and that day's meal ideas. Unplanned workout days are shown as recovery days. Administrators can edit a user's workouts and seven-day meal plan from the account's plan editor.
