@@ -14,7 +14,7 @@ FitAI generates personalized workout and food plans, estimates nutrition from me
 
 ## Deploy to Vercel
 
-The repository includes Vercel configuration for the Vite frontend and Express API. The frontend is built from `client/` and served from `client/dist`; API requests are routed to a serverless Express function. MongoDB must be reachable from Vercel because serverless instances connect on demand. Meal photos are resized in the browser before upload to fit the request-size limit for Vercel Functions.
+The repository includes Vercel multi-service configuration: the Vite frontend is the `client` service and the Express API is the `server` service. The browser calls the same-domain `/api/*` path, which Vercel routes to the server. No service binding is required because neither service makes server-side requests to the other. MongoDB must be reachable from Vercel because serverless instances connect on demand. Meal photos are resized in the browser before upload to fit the request-size limit for Vercel Functions.
 
 ### 1. Prepare MongoDB
 
@@ -22,11 +22,11 @@ Create a MongoDB Atlas database and a database user with access to the FitAI dat
 
 ### 2. Import the repository
 
-Push this project to GitHub, then in Vercel choose **Add New → Project** and import the repository. Keep the **Root Directory** at the repository root (the folder containing this README and `vercel.json`). The checked-in `vercel.json` sets the build command, static output directory, API routing, and SPA fallback. Do not set Vercel's root directory to `client/` or it will not include the API function.
+Push this project, including the root `vercel.json`, to GitHub. In Vercel choose **Add New → Project** and import the repository as a multi-service project. Keep the repository root selected so Vercel can read the multi-service configuration. The config defines `client` at `/` and `server` at `/api/*`; both routes are public, and there are no internal services or service bindings.
 
 ### 3. Add environment variables
 
-In the Vercel project, open **Settings → Environment Variables** and add these for **Production** (and Preview if you use preview deployments):
+In the Vercel project, add these environment variables for the `server` service in **Production** (and Preview if you use preview deployments). The frontend does not need these secrets.
 
 | Name | Value |
 | --- | --- |
@@ -51,9 +51,9 @@ Use the first value for `AUTH_SECRET` and the second for `SECRET_ENCRYPTION_KEY`
 
 ### 4. Deploy and verify
 
-Select **Deploy** in Vercel. When deployment completes, open the assigned `*.vercel.app` URL. Check `https://YOUR-DOMAIN/api/health`; it should return `{"status":"ok","database":"connected"}`. The first API request connects to MongoDB and creates the bootstrap administrator if the configured email does not already exist. Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`, then create a regular user account and test plan generation.
+Before deploying, make sure the rotated MongoDB URI and API key, new secrets, and a valid bootstrap admin password are in the `server` service's environment. Select **Deploy**. When deployment completes, open the assigned `*.vercel.app` URL. Check `https://YOUR-DOMAIN/api/health`; it should return `{"status":"ok","database":"connected"}`. The first API request connects to MongoDB and creates the bootstrap administrator if the configured email does not already exist. Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`, then create a regular user account and test plan generation. If an old admin-managed Gemini key exists in MongoDB, remove it in **Admin → Gemini API key** after deployment so the server uses the newly configured environment key; then save a new key there only if you want to override the environment key.
 
-For command-line deployment instead, install the Vercel CLI, run `vercel` from the repository root, configure the same environment variables when prompted or in the Vercel dashboard, then run `vercel --prod`.
+For command-line deployment instead, install the Vercel CLI, run `vercel` from the repository root, configure the same server environment variables in the Vercel dashboard, then run `vercel --prod`.
 
 Users can sign up from the sign-in page; public sign-ups receive standard member access and require a password of at least 12 characters. On first startup with MongoDB connected, the bootstrap administrator is created from `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `server/.env`. The starter workspace uses `admin@fitai.local`; its generated password is kept only in that local environment file. The administrator can create accounts, assign roles, update passwords, review and manage users' plans and meal records, and replace the Gemini API key. Deleting a user also deletes their plans and meal records in one database transaction. Passwords are stored as salted scrypt hashes; admin-managed Gemini keys are encrypted in MongoDB using `SECRET_ENCRYPTION_KEY` and are never returned by the API.
 

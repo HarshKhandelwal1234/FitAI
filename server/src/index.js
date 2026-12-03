@@ -367,6 +367,15 @@ app.put("/api/admin/settings/gemini-key", async (request, response, next) => {
   }
 });
 
+app.delete("/api/admin/settings/gemini-key", async (_request, response, next) => {
+  try {
+    await AppSetting.deleteOne({ key: "gemini-api-key" });
+    response.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.use("/api", authenticateUser);
 
 app.get("/api/plans", async (request, response, next) => {

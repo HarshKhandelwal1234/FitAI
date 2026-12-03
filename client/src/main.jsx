@@ -241,6 +241,7 @@ async function renderAdmin(container) {
           <button class="auth-button" type="submit">Save key</button>
         </form>
         <div class="key-state" id="key-state">Checking key status…</div>
+        <button class="danger-button" id="remove-gemini-key" type="button" hidden>Remove admin-managed key</button>
       </section>
     </main>
     <dialog class="json-dialog" id="record-dialog">
@@ -254,6 +255,7 @@ async function renderAdmin(container) {
 
   container.querySelector("#create-user-form").addEventListener("submit", createUser);
   container.querySelector("#gemini-key-form").addEventListener("submit", rotateGeminiKey);
+  container.querySelector("#remove-gemini-key").addEventListener("click", removeGeminiKey);
   container.querySelector('[data-action="refresh-users"]').addEventListener("click", refreshUsers);
   await Promise.all([refreshUsers(), refreshKeyStatus()]);
 }
@@ -480,8 +482,20 @@ async function refreshKeyStatus() {
     root.querySelector("#key-state").textContent = settings.geminiKeyManagedInAdmin
       ? `Admin-managed key is saved · model ${settings.model}`
       : `${settings.geminiKeyConfigured ? "Environment key is configured" : "No key configured"} · model ${settings.model}`;
+    root.querySelector("#remove-gemini-key").hidden = !settings.geminiKeyManagedInAdmin;
   } catch (error) {
     root.querySelector("#key-state").textContent = error.message;
+  }
+}
+
+async function removeGeminiKey() {
+  if (!confirm("Remove the admin-managed Gemini key and use the Vercel/server environment key instead?")) return;
+  try {
+    await api("/api/admin/settings/gemini-key", { method: "DELETE" });
+    showMessage(root, "Admin-managed key removed. The environment key will be used.", "success");
+    await refreshKeyStatus();
+  } catch (error) {
+    showMessage(root, error.message);
   }
 }
 
